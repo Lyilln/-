@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>LIFE ∞</title>
+<meta name="claude:search" content="LIFE ∞ 第 1 步測試版：可以在手機上操作的餐桌場景。點冰淇淋、牛奶、巧克力可以吃或放進冷藏冷凍，冰淇淋會隨世界時間融化。上方時間可以打開測試面板，切換現實同步、加速、暫停，並檢查存檔。私人人生沙盒遊戲的引擎測試頁。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="LIFE ∞">
+<meta name="theme-color" content="#2b1d15"><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="css/app.css"></head>
+<body>
+<div id="view"><main id="stage"><img id="day" src="assets/scene/table_day.webp" alt="" width="941" height="1672"><img id="night" src="assets/scene/table_night.webp" alt="" width="941" height="1672"><div id="items"></div></main></div>
+<button id="chip" aria-label="世界時間，點開測試面板"><b id="time">--:--</b><span id="date">載入中</span></button>
+<div id="card" class="glass" hidden><b id="cn"></b><span id="cs"></span><div id="ca"></div></div>
+<p id="say" class="glass" role="status" hidden></p>
+<section id="panel" class="glass" aria-label="測試面板" hidden>
+<header><h1>測試面板</h1><button id="px">關閉</button></header>
+<h2>世界時間</h2><p id="gap"></p>
+<div class="bs"><button data-mode="live">現實同步</button><button data-mode="run:1">一般</button><button data-mode="run:10">10 倍</button><button data-mode="run:60">60 倍</button><button data-mode="run:600">600 倍</button><button data-mode="paused">暫停</button></div>
+<div class="bs"><button data-skip="5">往前 5 分</button><button data-skip="60">往前 1 小時</button><button data-skip="1440">往前 1 天</button></div>
+<h2>關掉遊戲後</h2><div class="bs"><button data-off="run">世界繼續走</button><button data-off="stop">世界停住</button></div>
+<h2>物品狀態</h2><div id="list"></div><div class="bs"><button id="again">重新擺一桌</button></div>
+<h2>融化設定</h2><div class="nums"><label>M1（分）<input id="m1" type="number" inputmode="decimal"></label><label>M2（分）<input id="m2" type="number" inputmode="decimal"></label><label>M3（分）<input id="m3" type="number" inputmode="decimal"></label><label>室溫（度）<input id="room" type="number" inputmode="decimal"></label></div><p>分鐘數以 25 度計算，室溫越高融得越快。</p><div class="bs"><button id="tune">套用</button></div>
+<h2>存檔</h2><p>狀態：<span id="sv">準備中</span>。每 5 秒和每次動作都會自動存。</p><div class="bs"><button id="copy">複製存檔</button><button id="load">讀入下面的存檔</button></div><textarea id="io" rows="3" aria-label="貼上存檔" placeholder="要還原時，把存檔貼在這裡"></textarea>
+<h2>檢查這支手機</h2><div class="bs"><button id="check">開始檢查</button></div><div id="res"></div>
+</section>
+<script type="module" src="src/main.js"></script>
+</body></html>
