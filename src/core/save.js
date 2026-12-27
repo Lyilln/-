@@ -2,9 +2,18 @@
    ・主要放 IndexedDB，另外同步寫一份到 localStorage（App 被突然關掉時比較來得及）
    ・每次更新格式都要加 MIGRATIONS，升級前先把舊檔原封不動留一份
    ・讀到壞掉的檔會退回上一份備份；讀到比程式還新的檔，不寫入，免得蓋壞 */
-export const SAVE_V = 1;
+export const SAVE_V = 2;
 export const MIGRATIONS = {
-  /* 例：1: d => { d.world.xxx = ...; return d; }  把第 1 版變成第 2 版 */
+  /* 1→2：巧克力改記「剩哪幾塊」，牛奶改記「液面多高」。舊的動作紀錄照新規則重播會算錯，所以從現在這一刻重新開始記 */
+  1: d => {
+    const s = d.world.state;
+    for (const it of Object.values(s.items)) {
+      if (it.kind === 'choco' && !it.pieces) { it.pieces = it.left >= 2 ? [0, 1, 2, 3, 4, 5, 6, 7] : it.left === 1 ? [4, 5, 6, 7] : []; it.left = it.pieces.length; }
+      if (it.kind === 'milk' && it.vol == null) { it.vol = it.left / 2; it.left = it.vol; }
+    }
+    d.world = { v: 2, state: s, log: [], n: 0, snaps: [{ t: s.t, n: 0, state: JSON.parse(JSON.stringify(s)) }] };
+    return d;
+  }
 };
 const DB = 'life-infinity', ST = 'saves', MIRROR = 'life-infinity:save', BACKUPS = 5, BACKUP_GAP = 10 * 60000;
 

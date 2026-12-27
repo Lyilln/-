@@ -3,7 +3,7 @@
 import { ITEMS } from '../data/items.js';
 import { PROCESSES } from './processes.js';
 
-export const STATE_V = 1;
+export const STATE_V = 2;
 const MIN = 60000;
 const SNAP_EVERY = 40, SNAP_KEEP = 6;
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -44,18 +44,24 @@ export function advance(s, t) {
   return s;
 }
 
+/* 一份新的有多少 */
+export const fill = def => def.amount === 'pieces' ? { left: def.portions, pieces: Array.from({ length: def.portions }, (_, i) => i) } : def.amount === 'volume' ? { left: 1, vol: 1 } : { left: def.portions };
+export function amountText(it) { const d = ITEMS[it.kind]; return it.pieces ? `剩 ${it.pieces.length} 塊` : it.vol != null ? `剩 ${Math.round(it.vol * d.ml)} 毫升` : `剩 ${it.left}/${d.portions}`; }
+
 const ACTIONS = {
   add(s, { kind, at, slot = null, id }) {
     const def = ITEMS[kind];
     if (!def) return;
     const key = id || 'i' + (++s.seq);
-    s.items[key] = { id: key, kind, left: def.portions, place: { at: at || def.home || 'table', slot }, since: s.t, at: s.t, s: copy(def.start) };
+    s.items[key] = { id: key, kind, ...fill(def), place: { at: at || def.home || 'table', slot }, since: s.t, at: s.t, s: copy(def.start) };
   },
   move(s, { id, at, slot = null, power = false }) {
     const it = s.items[id];
     if (it && PLACES[at]) { it.place = { at, slot, ...(power && { power }) }; it.since = s.t; }
   },
-  /* 吃：只動份量，不碰融化、溫度、新鮮度 */
+  /* 消耗：只動份量，不碰融化、溫度、新鮮度。拿走第幾塊、喝掉多少，都由畫面動作做到那一刻才送進來 */
+  take(s, { id, piece }) { const it = s.items[id]; if (it?.pieces?.includes(piece)) { it.pieces = it.pieces.filter(p => p !== piece); it.left = it.pieces.length; } },
+  drink(s, { id, to }) { const it = s.items[id]; if (it?.vol != null && to < it.vol) { it.vol = to < .015 ? 0 : Math.max(0, to); it.left = it.vol; } },
   eat(s, { id }) { const it = s.items[id]; if (it && it.left > 0) it.left--; },
   remove(s, { id }) { delete s.items[id]; },
   set(s, { id, key, value }) { const it = s.items[id]; if (it) it.s[key] = value; },

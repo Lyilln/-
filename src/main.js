@@ -1,20 +1,24 @@
 import * as C from './core/clock.js';
-import { createWorld, act, advance, meltStage, condition, envOf, PLACES } from './core/world.js';
+import { createWorld, act, advance, meltStage, condition, amountText, PLACES } from './core/world.js';
 import { ITEMS } from './data/items.js';
 import { SaveStore, pack, unpack } from './core/save.js';
+import { RIGS } from './data/rigs.js';
+import { createPlayer } from './body/player.js';
 import { TableView, freeSlot } from './ui/table.js';
 import { Sprite } from './ui/sprite.js';
+import { ActorView } from './ui/actor-view.js';
+import lookA from './data/looks/test-a.js';
 
 const $ = id => document.getElementById(id), store = new SaveStore();
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
-let clock, world, view, picked = null, ready = false;
+let actor = null, clock, world, player, view, picked = null, ready = false;
 
 const now = () => C.worldNow(clock, Date.now());
-const data = () => ({ clock, world });
+const data = () => ({ clock, world, player });
 const dur = ms => { const m = Math.round(ms / 6e4), h = m / 60 | 0, d = h / 24 | 0; return d ? `${d} 天 ${h % 24} 小時` : h ? `${h} 小時 ${m % 60} 分` : m ? `${m} 分鐘` : `${Math.round(ms / 1000)} 秒`; };
 
 function fresh() {
-  const t = Date.now(); clock = C.createClock(t); world = createWorld(t); setTable();
+  const t = Date.now(); clock = C.createClock(t); world = createWorld(t); player = createPlayer(); setTable();
 }
 function setTable() {
   const t = now();
@@ -39,17 +43,18 @@ function draw() {
   set($('time'), `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
   set($('date'), `${d.getMonth() + 1} 月 ${d.getDate()} 日・${MODE()}`);
   view.light(h < 12 ? 1 - smooth(6, 7.5, h) : smooth(17, 18.5, h));
-  view.update(world.state);
+  view.update(world.state); actor?.light(view.tint);
   if (picked) world.state.items[picked]?.place.at === 'table' ? set($('cs'), condition(world.state, world.state.items[picked]).join('・')) : close();
   if (!$('panel').hidden) panel(t);
 }
 
 /* ---- 點物品：小卡出現在它上面 ---- */
 function pick(id, el) {
-  if (picked === id) return close();
+  if (!id || picked === id) return close();
   picked = id; const it = world.state.items[id], def = ITEMS[it.kind], r = el.getBoundingClientRect(), c = $('card');
   set($('cn'), def.name); set($('cs'), condition(world.state, it).join('・'));
-  $('ca').innerHTML = (it.left ? [['eat', it.kind === 'milk' ? '喝一半' : '吃一半'], ['fridge', '放冷藏'], ['freezer', '放冷凍']] : [['sink', '收走']]).map(([k, n]) => `<button data-do="${k}">${n}</button>`).join('');
+  $('ca').innerHTML = (it.left ? [['fridge', '放冷藏'], ['freezer', '放冷凍']] : [['sink', '收走']]).map(([k, n]) => `<button data-do="${k}">${n}</button>`).join('');
+  const tip = !it.left ? '' : !RIGS[it.kind].ready ? '吃的動作還在製作' : it.pieces ? '點其中一塊就會拿起來吃' : '按住杯子喝，放開放回桌上'; set($('ct'), tip); $('ct').hidden = !tip;
   c.hidden = false; const w = c.offsetWidth, hh = c.offsetHeight;
   c.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
   c.style.top = Math.max(70, r.top - hh - 8) + 'px';
@@ -69,7 +74,7 @@ function panel(t) {
     let r = rows.get(it.id);
     if (!r) { r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<b></b><span></span><button>放餐桌</button>'; r.lastChild.onclick = () => { const slot = freeSlot(world.state); slot ? doIt('move', { id: it.id, at: 'table', slot }) : say('餐桌滿了，先收走一樣'); }; rows.set(it.id, r); $('list').append(r); }
     set(r.children[0], def.name);
-    set(r.children[1], `${PLACES[it.place.at].name}・剩 ${it.left}/${def.portions}・${it.s.temp.toFixed(1)} 度・${condition(s, it).join('、')}${def.melts ? `（融化 ${it.s.melt.toFixed(1)} 分，M${meltStage(s, it)}）` : ''}・放了 ${dur(s.t - it.since)}`);
+    set(r.children[1], `${PLACES[it.place.at].name}・${amountText(it)}・${it.s.temp.toFixed(1)} 度・${condition(s, it).join('、')}${def.melts ? `（融化 ${it.s.melt.toFixed(1)} 分，M${meltStage(s, it)}）` : ''}・放了 ${dur(s.t - it.since)}`);
     r.lastChild.hidden = it.place.at === 'table';
   }
 }
@@ -83,7 +88,7 @@ function bind() {
   $('chip').onclick = () => { $('panel').hidden = !$('panel').hidden; close(); fillInputs(); draw(); };
   $('px').onclick = () => { $('panel').hidden = true; };
   $('stage').addEventListener('click', e => { if (!e.target.closest('.it')) { close(); } });
-  $('ca').onclick = e => { const k = e.target.dataset.do, id = picked; if (!k) return; close(); k === 'eat' ? doIt('eat', { id }) : doIt('move', { id, at: k }); if (k === 'fridge' || k === 'freezer') say(`已放進${PLACES[k].name}，從上方時間面板拿回餐桌`); };
+  $('ca').onclick = e => { const k = e.target.dataset.do, id = picked; if (!k) return; close(); doIt('move', { id, at: k }); if (k === 'fridge' || k === 'freezer') say(`已放進${PLACES[k].name}，從上方時間面板拿回餐桌`); };
   document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => {
     const [kind, r] = b.dataset.mode.split(':'), gap = kind === 'live' && clock.kind !== 'live' ? C.liveGap(clock, Date.now()) : 0;
     if (gap > 60000 && !twice(b, `會往前 ${dur(gap)}，再按一次`)) return;
@@ -94,9 +99,10 @@ function bind() {
   $('again').onclick = () => { if (!twice($('again'), '會清掉現在的食物，再按一次')) return; setTable(); draw(); save(); };
   $('copy').onclick = async () => { const t = pack(data(), store.rev, Date.now()); try { await navigator.clipboard.writeText(t); say('存檔已複製，貼到備忘錄就是備份'); } catch { $('io').value = t; $('io').select(); say('請長按複製下面的文字'); } };
   $('load').onclick = async () => { const r = unpack($('io').value.trim()); if (r.error) return say(r.error); if (!twice($('load'), '會取代現在的進度，再按一次')) return;
-    await store.keep('before-import', pack(data(), store.rev, Date.now())); clock = r.data.clock; world = r.data.world; C.wake(clock, Date.now()); $('io').value = ''; fillInputs(); draw(); await save(true); say('存檔已讀入'); };
+    await store.keep('before-import', pack(data(), store.rev, Date.now())); ({ clock, world, player } = r.data); player ??= createPlayer(); C.wake(clock, Date.now()); $('io').value = ''; fillInputs(); draw(); await save(true); say('存檔已讀入'); };
+  document.querySelectorAll('[data-face]').forEach(b => { b.onclick = () => { const k = b.dataset.face; if (k === 'off') { actor?.remove(); actor = null; return; } if (!actor) { actor = new ActorView($('stage'), lookA); actor.light(view.tint); actor.start().catch(() => say('人物圖片沒有載入')); } if (k === 'front' || k === 'left') actor.set({ eyes: k }); if (k === 'open' || k === 'rest') actor.set({ mouth: k }); $('panel').hidden = true; }; });
   $('check').onclick = check;
-  const hide = () => { if (!ready || clock.asleep != null) return; const t = Date.now(); advance(world.state, now()); C.sleep(clock, t); store.save(data(), t); };
+  const hide = () => { if (!ready || clock.asleep != null) return; view.settle(); const t = Date.now(); advance(world.state, now()); C.sleep(clock, t); store.save(data(), t); };
   const back = () => { if (!ready || clock.asleep == null) return; const g = C.wake(clock, Date.now()); draw(); save(); if (g > 6e4) say(`你離開時，世界過了 ${dur(g)}`, 5000); };
   document.addEventListener('visibilitychange', () => document.hidden ? hide() : back());
   addEventListener('pagehide', hide); addEventListener('pageshow', back);
@@ -122,8 +128,8 @@ async function fps() {
 
 async function start() {
   await store.init(); const r = await store.load(); let gap = 0;
-  if (r?.data) { ({ clock, world } = r.data); if (clock.asleep == null) C.sleep(clock, r.savedAt); gap = C.wake(clock, Date.now()); } else fresh();
-  view = new TableView(document, pick); bind(); ready = true; fillInputs(); draw(); save();
+  if (r?.data) { ({ clock, world, player } = r.data); player ??= createPlayer(); if (clock.asleep == null) C.sleep(clock, r.savedAt); gap = C.wake(clock, Date.now()); } else fresh();
+  view = new TableView(document, { pick, act: doIt, hint: say }); bind(); ready = true; fillInputs(); draw(); save();
   if (store.locked) say(store.locked, 9000); else if (r?.recovered) say('最近的存檔有缺損，已從備份救回', 7000); else if (gap > 6e4) say(`你離開時，世界過了 ${dur(gap)}`, 5000);
   setInterval(() => { if (!document.hidden) draw(); }, 250);
   setInterval(() => { if (!document.hidden) save(true); }, 5000);

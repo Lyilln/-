@@ -9,7 +9,7 @@
 <body>
 <div id="view"><main id="stage"><img id="day" src="assets/scene/table_day.webp" alt="" width="941" height="1672"><img id="night" src="assets/scene/table_night.webp" alt="" width="941" height="1672"><div id="items"></div></main></div>
 <button id="chip" aria-label="世界時間，點開測試面板"><b id="time">--:--</b><span id="date">載入中</span></button>
-<div id="card" class="glass" hidden><b id="cn"></b><span id="cs"></span><div id="ca"></div></div>
+<div id="card" class="glass" hidden><b id="cn"></b><span id="cs"></span><span id="ct"></span><div id="ca"></div></div>
 <p id="say" class="glass" role="status" hidden></p>
 <section id="panel" class="glass" aria-label="測試面板" hidden>
 <header><h1>測試面板</h1><button id="px">關閉</button></header>
@@ -20,6 +20,7 @@
 <h2>物品狀態</h2><div id="list"></div><div class="bs"><button id="again">重新擺一桌</button></div>
 <h2>融化設定</h2><div class="nums"><label>M1（分）<input id="m1" type="number" inputmode="decimal"></label><label>M2（分）<input id="m2" type="number" inputmode="decimal"></label><label>M3（分）<input id="m3" type="number" inputmode="decimal"></label><label>室溫（度）<input id="room" type="number" inputmode="decimal"></label></div><p>分鐘數以 25 度計算，室溫越高融得越快。</p><div class="bs"><button id="tune">套用</button></div>
 <h2>存檔</h2><p>狀態：<span id="sv">準備中</span>。每 5 秒和每次動作都會自動存。</p><div class="bs"><button id="copy">複製存檔</button><button id="load">讀入下面的存檔</button></div><textarea id="io" rows="3" aria-label="貼上存檔" placeholder="要還原時，把存檔貼在這裡"></textarea>
+<h2>五官測試</h2><p>技術測試角色，不是最終人物。會自己眨眼和呼吸。</p><div class="bs"><button data-face="on">請他坐下</button><button data-face="front">看你</button><button data-face="left">看左邊</button><button data-face="open">嘴巴微開</button><button data-face="rest">閉嘴</button><button data-face="off">離開</button></div>
 <h2>檢查這支手機</h2><div class="bs"><button id="check">開始檢查</button></div><div id="res"></div>
 </section>
 <script type="module" src="src/main.js"></script>

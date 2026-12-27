@@ -7,6 +7,12 @@ import { frameAt } from '../npc/clip.js';
 import { resolve } from '../npc/look.js';
 import { blinkPlan, eyesAt } from '../npc/perform.js';
 import { createActor, changeLook } from '../npc/actor.js';
+import { compose } from '../body/compose.js';
+import { createPlayer, wear, takeOff } from '../body/player.js';
+import { snap, apply, between } from '../body/geometry.js';
+import { retone } from '../body/color.js';
+import { sample, compile } from '../ui/motion.js';
+import { MIGRATIONS } from '../core/save.js';
 import person from '../data/people/test01.js';
 import lookA from '../data/looks/test-a.js';
 
@@ -75,11 +81,11 @@ export const CHECKS = [
   ['存檔讀回來一模一樣', () => { const w = ice(); act(w, T0 + 9 * MIN, 'eat', { id: 'x' }); const r = unpack(pack({ world: w }, 3, T0)); ok(JSON.stringify(r.data.world) === JSON.stringify(w) && r.rev === 3, '內容不同'); }],
   ['壞掉的檔、太新的檔，都不會硬讀', () => {
     const t = pack({ a: 1 }, 1, T0); ok(unpack(t.replace('\\"a\\":1', '\\"a\\":2')).error, '沒發現被改過'); ok(unpack(t.slice(0, 40)).error, '沒發現不完整');
-    ok(unpack(t.replace('"v":1', '"v":99')).newer, '沒發現是新版');
+    ok(unpack(t.replace(/"v":\d+/, '"v":99')).newer, '沒發現是新版');
   }],
   ['舊版存檔會一版一版升級', () => {
-    const r = unpack(pack({ a: 1 }, 1, T0), { 1: d => ({ ...d, b: 2 }), 2: d => ({ ...d, c: d.b + 1 }) }, 3); ok(r.data.a === 1 && r.data.c === 3 && r.from === 1, '升級結果不對');
-    ok(unpack(pack({}, 1, T0), {}, 2).error, '沒有升級方式時應該擋下');
+    const one = x => pack(x, 1, T0).replace(/"v":\d+/, '"v":1'), r = unpack(one({ a: 1 }), { 1: d => ({ ...d, b: 2 }), 2: d => ({ ...d, c: d.b + 1 }) }, 3); ok(r.data.a === 1 && r.data.c === 3 && r.from === 1, '升級結果不對');
+    ok(unpack(one({}), {}, 2).error, '沒有升級方式時應該擋下');
   }],
   ['換人物外觀，人格、記憶、關係不變', () => {
     const a = createActor(person, 'test-a'); a.memory.push({ t: T0, what: '一起吃過冰淇淋' }); a.bonds.player = 3; const b = JSON.stringify({ ...a, look: 0 });
@@ -99,6 +105,39 @@ export const CHECKS = [
   ['眨眼間隔不固定、不循環，累了眨更多', () => {
     const n = blinkPlan(7, 3e5), gaps = n.slice(1).map((b, i) => Math.round(b.at - n[i].at)); ok(n.length > 40 && n.length < 160, '次數不自然：' + n.length); ok(new Set(gaps).size > gaps.length * .8, '間隔太規律');
     ok(blinkPlan(7, 3e5, { tired: 1 }).length > n.length, '疲勞沒有影響'); ok(eyesAt(n, n[0].at + 5, 'left') === 'closed' && eyesAt(n, n[0].at - 5, 'left') === 'left', '眨眼與視線');
+  }],
+  ['巧克力一塊一塊少，拿過的不能再拿', () => {
+    const w = createWorld(T0); act(w, T0, 'add', { kind: 'choco', at: 'table', id: 'c' }); const c = w.state.items.c; ok(c.pieces.length === 8, '不是 8 塊');
+    act(w, T0, 'take', { id: 'c', piece: 3 }); act(w, T0, 'take', { id: 'c', piece: 3 }); ok(c.left === 7 && !c.pieces.includes(3), '數量不對'); for (const p of [0, 1, 2, 4, 5, 6, 7]) act(w, T0, 'take', { id: 'c', piece: p }); ok(c.left === 0 && condition(w.state, c)[0] === '吃完了', '吃完沒有歸零');
+  }],
+  ['牛奶液面只會下降，溫度和新鮮度不受影響', () => {
+    const w = createWorld(T0); act(w, T0, 'add', { kind: 'milk', at: 'table', id: 'm' }); act(w, T0 + 30 * MIN, 'drink', { id: 'm', to: .6 }); const m = w.state.items.m, t = m.s.temp; ok(m.vol === .6 && t > 10, '液面或溫度不對');
+    act(w, T0 + 30 * MIN, 'drink', { id: 'm', to: .9 }); ok(m.vol === .6, '液面變高了'); act(w, T0 + 30 * MIN, 'drink', { id: 'm', to: .01 }); ok(m.vol === 0 && m.left === 0 && m.s.temp === t, '沒有喝完');
+  }],
+  ['舊存檔升級後，剩的份量一樣', () => {
+    const it = (kind, left) => ({ id: kind, kind, left, place: { at: 'table', slot: 'bl' }, since: T0, at: T0, s: { temp: 4, fresh: 1 } });
+    const d = MIGRATIONS[1]({ clock: {}, world: { v: 1, state: { t: T0, room: 25, dry: .5, tune: { melt: [5, 15, 35] }, seq: 2, items: { choco: it('choco', 1), milk: it('milk', 1) } }, log: [{ type: 'eat', id: 'milk', t: T0 }], snaps: [], n: 1 } });
+    ok(d.world.state.items.choco.pieces.length === 4 && d.world.state.items.milk.vol === .5, '份量變了'); act(d.world, T0 + MIN, 'take', { id: 'choco', piece: 4 }); ok(stateAt(d.world, T0 + MIN).items.choco.left === 3, '升級後不能回溯');
+  }],
+  ['動作中途打斷再接下一段，不會跳位', () => {
+    const up = [[0, null], [1, 1]], mid = sample(compile({ up }, { up: 0 }).up, .4), back = compile({ up: [[0, null], [1, 0]] }, { up: mid }).up; near(sample(back, 0), mid, '接點'); near(sample(back, 1), 0, '終點'); ok(sample([[0, 0], [.5, 1], [1, 1]], .7) === 1, '停留');
+  }],
+  ['袖口、手錶跟著手腕移動和旋轉', () => {
+    const from = { x: 50, y: 20, angle: 10, size: 40 }, to = { x: 300, y: 500, angle: 100, size: 80 }, m = snap(from, to), [x, y] = apply(m, 50, 20); near(x, 300, 'x'); near(y, 500, 'y'); const [a, b] = apply(m, 50 + 40 * Math.cos(10 * Math.PI / 180), 20 + 40 * Math.sin(10 * Math.PI / 180)); near(a, 300 + 80 * Math.cos(100 * Math.PI / 180), '方向 x'); near(b, 500 + 80 * Math.sin(100 * Math.PI / 180), '方向 y'); near(between({ ...from, angle: 170 }, { ...from, angle: -170 }, .5).angle, 180, '跨 180 度');
+  }],
+  ['穿搭決定看得到什麼：長袖蓋手錶、短袖露手臂、沒穿的不出現', () => {
+    const P = { x: 0, y: 0, angle: 0, size: 10 }, art = n => ({ pinch: { src: n, point: P } }), bodies = { b1: { tone: [200, 160, 140], poses: { pinch: { front: 'hand', back: 'fingers', shows: .5, points: { wrist: P, index: P, grip: P } } } } };
+    const G = { knit: { sleeve: 'long', art: art('knit') }, tee: { sleeve: 'short', art: art('tee') }, coat: { sleeve: 'long', art: art('coat') }, dress: { sleeve: 'long', pattern: 'knit' }, watch: { on: 'wrist', art: art('watch') }, ring: { on: 'finger', art: art('ring') }, cape: { sleeve: 'long' } };
+    const p = createPlayer(), go = () => compose({ player: p, bodies, garments: G, pose: 'pinch' }), names = r => r.layers.map(l => l.src).join();
+    ok(!go().complete && go().missing[0].what === 'hand', '還沒設定身體就不該顯示'); p.body.base = 'b1'; wear(p, { id: 'watch' }); wear(p, { id: 'ring', finger: 'index' }); wear(p, { id: 'tee' });
+    ok(names(go()) === 'fingers,hand,ring,watch', '短袖：' + names(go())); wear(p, { id: 'knit' }); ok(names(go()) === 'fingers,hand,ring,knit' && go().bare === null, '長袖：' + names(go())); wear(p, { id: 'coat' }); ok(names(go()).endsWith('knit,coat'), '外套要在外層');
+    takeOff(p, 'ring'); ok(!names(go()).includes('ring'), '拿掉的戒指還在'); takeOff(p, 'coat'); takeOff(p, 'knit'); wear(p, { id: 'dress' }); ok(names(go()).endsWith('knit'), '同版型沒有共用'); wear(p, { id: 'cape' }); ok(!go().complete && !go().layers.length && go().missing[0].garment === 'cape', '缺素材時不該硬畫');
+  }],
+  ['手上的東西夾在手指和手掌之間', () => {
+    const P = { x: 0, y: 0, angle: 0, size: 10 }, p = createPlayer(); p.body.base = 'b'; const r = compose({ player: p, garments: {}, pose: 'cup', held: { id: 'milk', src: 'glass', grips: { cup: P } }, bodies: { b: { poses: { cup: { back: 'palm', front: 'fingers', shows: .5, points: { grip: P } } } } } }); ok(r.layers.map(l => l.src).join() === 'palm,glass,fingers', '順序錯了');
+  }],
+  ['換膚色保留明暗，反光不變色', () => {
+    const q = retone(new Uint8ClampedArray([210, 170, 150, 255, 105, 85, 75, 255, 255, 255, 255, 255, 9, 9, 9, 0]), [210, 170, 150], [120, 80, 60]); ok(Math.abs(q[0] - 120) < 3 && Math.abs(q[2] - 60) < 3 && q[4] < q[0] && q[8] === 255 && q[12] === 9, '膚色結果不對：' + [...q]);
   }]
 ];
 
