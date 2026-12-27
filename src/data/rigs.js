@@ -10,11 +10,11 @@ export const RIGS = {
   },
   milk: {
     view: 'liquid', ready: true, full: 'milk_2_0', half: 'milk_1_0', empty: 'milk_0_0', size: [418, 777],
-    /* 液面橢圓與杯底，量自原圖：y 中心、半寬、半高隨液面高度變化 */
-    cup: { cx: 209, top: 170, span: 477, w: [186, -33.9], h: [87, -16.9], wall: [172, 22, 367, 335], floor: [647, 57], swap: 98 },
-    ml: 220, sip: 55,   /* 一秒喝幾毫升 */
-    raise: { ms: 620, tracks: { up: [[0, null], [1, 1, 'both']] } }, lower: { ms: 680, tracks: { up: [[0, null], [1, 0, 'both']] } },
-    missing: ['第一人稱的手（握杯）', '傾斜的杯子']
+    ml: 220, sip: 45,   /* 牛奶流到杯口以後，一秒喝幾毫升 */
+    tiltSpeed: 75,      /* 一秒最多傾幾度 */
+    raise: { ms: 620, tracks: { up: [[0, null], [1, 1, 'both']] } },
+    lower: { ms: 980, tracks: { tilt: [[0, null], [.5, 0, 'both']], up: [[0, null], [.28, null], [1, 0, 'both']] } },
+    missing: ['第一人稱的手（握杯）']
   },
   iceMint: { view: 'stages', ready: false, missing: ['挖痕', '湯匙', '手（拿湯匙）'] },
   iceVanilla: { view: 'stages', ready: false, missing: ['挖痕', '湯匙', '手（拿湯匙）'] },

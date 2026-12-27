@@ -6,6 +6,7 @@ import { meltStage, condition, amountText } from '../core/world.js';
 import { Sprite, pixels } from './sprite.js';
 import { VIEWS } from './views.js';
 import { Mover } from './motion.js';
+import { pourAngle } from './cup3d.js';
 
 export const SLOTS = { fl: [290, 1500, 1], fr: [650, 1500, 1], bl: [300, 1165, .74], br: [640, 1165, .74] };
 const W = 941, H = 1672, MOUTH = [470, 1700];
@@ -27,7 +28,7 @@ export class TableView {
   /* 0 白天 ~ 1 晚上，分 40 段，變了才重畫 */
   light(level) {
     const q = Math.round(level * 40) / 40; if (q === this.level) return; this.level = q;
-    this.night.style.opacity = q; const m = (d, n) => d + (n - d) * q; this.tint = [m(1, .96), m(1, .83), m(1, .65)];
+    this.night.style.opacity = q; const m = (d, n) => d + (n - d) * q; this.tint = [m(1, 1), m(1, .89), m(1, .73)];
     for (const n of this.nodes.values()) n.setTint(this.tint);
   }
   update(s) {
@@ -48,7 +49,7 @@ export class TableView {
     el.dataset.id = it.id; el.style.cssText = `left:${x - w / 2}px;bottom:${H - y}px;width:${w}px;z-index:${y}`;
     if (View) {
       const v = n.view = new View(rig); v.tint = this.tint; b.append(v.c); const want = i => rig.view === 'pieces' ? i.pieces : n.live ?? i.vol;
-      n.show = i => v.draw(want(i)); n.setTint = t => v.setTint(t); v.load().then(() => { const i = this.s.items[it.id]; if (i) n.show(i); }).catch(() => this.hint('圖片沒有載入，請重新整理'));
+      n.show = i => { if (!n.busy) v.draw(want(i)); }; n.setTint = t => v.setTint(t); v.load().then(() => { const i = this.s.items[it.id]; if (i) n.show(i); }).catch(() => this.hint('圖片沒有載入，請重新整理'));
     } else {
       const c = tag('canvas'), sp = new Sprite(c); sp.tint = this.tint; b.append(c); n.setTint = t => sp.setTint(t);
       n.show = i => { const u = url(def, i.left, meltStage(this.s, i)); if (u !== n.url) { n.url = u; sp.show(u, 1500).catch(() => { n.url = ''; }); } };
@@ -56,8 +57,8 @@ export class TableView {
     }
     el.append(shade, b);
     /* up：0 在桌上、1 拿到嘴邊；away：往右搬離畫面 */
-    n.move = new Mover({ up: 0, away: 0 }, p => {
-      const dx = (MOUTH[0] - x) * p.up + 1000 * p.away, dy = (MOUTH[1] - y) * p.up - 70 * Math.sin(Math.min(1, p.up) * Math.PI) - 90 * Math.sin(Math.min(1, p.away * 1.6) * Math.PI / 2), sc = 1 + (330 / w - 1) * p.up;
+    n.move = new Mover({ up: 0, away: 0, tilt: 0 }, p => {
+      const lean = Math.min(1, p.tilt / 30), dx = (MOUTH[0] - x) * p.up + 1000 * p.away, dy = (MOUTH[1] - y) * p.up + 300 * lean * p.up - 70 * Math.sin(Math.min(1, p.up) * Math.PI) - 90 * Math.sin(Math.min(1, p.away * 1.6) * Math.PI / 2), sc = 1 + ((330 + 50 * lean) / w - 1) * p.up;
       b.style.transform = p.up || p.away ? `translate(${dx}px,${dy}px) scale(${sc})` : ''; /* 影子跟著東西在桌面上走，離桌面越高越淡越散 */ shade.style.opacity = Math.max(0, 1 - p.up * 1.5 - Math.min(.55, p.away * 3)); shade.style.transform = `translateX(${dx * (p.away ? 1 : .4)}px) scale(${1 + Math.max(p.up, Math.min(.3, p.away * 2)) * .3})`; el.style.zIndex = p.up > .02 ? 2500 : y;
     });
     this.touch(n); this.box.append(el);
@@ -89,12 +90,24 @@ export class TableView {
     m.play(n.rig.take).then(() => f.remove());
   }
 
-  /* 按住：拿起杯子喝，液面一直降；放開：放回桌上 */
+  /* 按住：拿起來 → 往嘴邊傾，直到牛奶流到杯口 → 開始喝，越少傾越多。放開：先扶正再放回桌上，牛奶晃一下才平 */
   touchCup(n, it) {
-    const { el, rig } = n; let timer, last, raf, down = false;
-    const sip = t => { if (!down) return; const dt = Math.min(60, t - (last ?? t)); last = t; n.live = Math.max(0, n.live - rig.sip / rig.ml * dt / 1000); n.view.draw(n.live); if (n.live > 0) raf = requestAnimationFrame(sip); else stop(); };
-    const start = async () => { const i = it(); if (!i || !(i.vol > 0) || !n.view.ok) return; n.skip = true; down = true; n.live = i.vol; last = null; this.pick(null); if (await n.move.play(rig.raise) && down) raf = requestAnimationFrame(sip); };
-    const stop = n.stop = () => { clearTimeout(timer); if (!down) return; down = false; cancelAnimationFrame(raf); const to = n.live; n.live = undefined; this.act('drink', { id: n.id, to }); n.move.play(rig.lower); };
+    const { el, rig } = n; let timer, last, raf, down = false, wave = 0, vel = 0, prev = 0, was;
+    const vol = () => n.live ?? it()?.vol ?? 0;
+    const tick = t => {
+      const dt = Math.min(400, t - (last ?? t)) / 1000; last = t; const P = n.move.pose; let tilt = P.tilt;
+      if (down && P.up >= .999) {
+        const want = pourAngle(n.live); tilt = Math.min(want, tilt + rig.tiltSpeed * dt * Math.min(1, .25 + (want - tilt) / 12)); n.move.set({ tilt });
+        if (tilt >= want - 1.5) n.live = Math.max(0, n.live - rig.sip / rig.ml * dt);
+      }
+      /* 晃動：杯子轉多快，液面就慢半拍，然後來回幾下停住 */
+      if (dt) { const h = Math.min(dt, .034), turn = (n.move.pose.tilt - prev) / dt; prev = n.move.pose.tilt; vel += (-wave * 210 - vel * 7 - (turn - (was ?? turn)) * 1.1 - (n.move.pose.up - (n.up0 ?? 0)) / dt * .9) * h; was = turn; n.up0 = n.move.pose.up; wave = Math.max(-9, Math.min(9, wave + vel * h)); }
+      n.view.draw(vol(), { tilt: n.move.pose.tilt, slosh: n.move.pose.tilt > 60 ? 0 : wave });
+      if (down && n.live <= 0) stop();
+      if (down || n.move.job || Math.abs(wave) > .08 || Math.abs(vel) > .5) raf = requestAnimationFrame(tick); else { n.busy = false; raf = 0; wave = vel = 0; n.view.draw(vol(), { tilt: 0, slosh: 0 }); }
+    };
+    const start = () => { const i = it(); if (!i || !(i.vol > 0) || !n.view.ok) return; n.skip = true; down = true; n.busy = true; n.live = i.vol; this.pick(null); n.move.play(rig.raise); last = undefined; if (!raf) raf = requestAnimationFrame(tick); };
+    const stop = n.stop = () => { clearTimeout(timer); if (!down) return; down = false; const to = n.live; n.live = undefined; this.act('drink', { id: n.id, to }); n.move.play(rig.lower); };
     el.addEventListener('pointerdown', e => { if (e.button) return; n.skip = false; el.setPointerCapture?.(e.pointerId); timer = setTimeout(start, 220); });
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(k, stop);
   }

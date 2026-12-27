@@ -1,4 +1,5 @@
 /* 物品的呈現方式。每一種只看狀態畫圖，不自己存資料：draw(狀態) 一定畫得出一樣的畫面。 */
+import { drawCup, warm, CUP } from './cup3d.js';
 const A = n => `assets/items/${n}.webp`, imgs = new Map();
 export function image(n) { if (!imgs.has(n)) { const i = new Image(); i.src = A(n); imgs.set(n, i.decode().then(() => i, e => { imgs.delete(n); throw e; })); } return imgs.get(n); }
 export function tintInto(ctx, w, h, [r, g, b], mask) {
@@ -28,27 +29,13 @@ export class PiecesView extends Base {
   }
 }
 
-/* 液面：杯子不動，液面照杯子的內壁形狀升降 */
+/* 杯裝液體：杯子可以傾斜，液面永遠水平（畫法在 cup3d.js） */
 export class LiquidView extends Base {
-  async load() { [this.full, this.half, this.empty] = await Promise.all([this.rig.full, this.rig.half, this.rig.empty].map(image)); this.ok = true; }
-  geo(vol) { const q = this.rig.cup, t = 1 - vol; return { y: q.top + q.span * t, w: q.w[0] + q.w[1] * t, h: q.h[0] + q.h[1] * t }; }
-  draw(vol) {
-    this.last = vol; const v = Math.round(Math.max(0, Math.min(1, vol)) * 400) / 400, k = '' + v; if (!this.ok || k === this.key) return; this.key = k;
-    const { x, c, rig } = this, q = rig.cup; x.clearRect(0, 0, c.width, c.height);
-    if (v >= 1) x.drawImage(this.full, 0, 0);
-    else {
-      x.drawImage(this.empty, 0, 0);
-      if (v > 0) {
-        const e = this.geo(v), [wt, wd, y0, ys] = q.wall, wall = y => wt - wd * (y - y0) / ys, yb = q.floor[0];
-        if (e.y < yb) {
-          x.save(); x.beginPath(); x.ellipse(q.cx, e.y, e.w, e.h, 0, Math.PI, 0, true);
-          x.lineTo(q.cx + wall(yb), yb); x.ellipse(q.cx, yb, wall(yb), q.floor[1], 0, 0, Math.PI); x.closePath(); x.clip(); x.drawImage(this.full, 0, 0); x.restore();
-        }
-        const near = e.y - q.top < q.span * .2 ? 1 : .587, s = this.geo(near), im = near === 1 ? this.full : this.half;
-        x.save(); x.beginPath(); x.ellipse(q.cx, e.y, e.w, e.h, 0, 0, 7); x.clip(); x.translate(q.cx, e.y); x.scale(e.w / s.w, e.h / s.h); x.translate(-q.cx, -s.y); x.drawImage(im, 0, 0); x.restore();
-      }
-    }
-    tintInto(x, c.width, c.height, this.tint, this.empty);
+  constructor(rig) { super(rig); this.c.width = 523; this.c.height = 1209; this.c.style.marginTop = `${-CUP.top / CUP.w * 100}%`; this.pose = { tilt: 0, slosh: 0 }; }
+  async load() { const [full, half, empty] = await Promise.all([this.rig.full, this.rig.half, this.rig.empty].map(image)); this.set = { full, half, empty }; this.ok = true; warm(); }
+  draw(vol, pose = this.pose) {
+    this.last = vol; this.pose = pose; const v = Math.round(Math.max(0, Math.min(1, vol)) * 1000) / 1000, k = [v, pose.tilt.toFixed(1), pose.slosh.toFixed(1)].join(); if (!this.ok || k === this.key) return; this.key = k;
+    drawCup(this.x, this.set, { vol: v, tilt: pose.tilt, slosh: pose.slosh, tint: this.tint });
   }
 }
 export const VIEWS = { pieces: PiecesView, liquid: LiquidView };

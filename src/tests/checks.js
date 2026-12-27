@@ -13,6 +13,7 @@ import { snap, apply, between } from '../body/geometry.js';
 import { retone } from '../body/color.js';
 import { sample, compile } from '../ui/motion.js';
 import { MIGRATIONS } from '../core/save.js';
+import { level, pourAngle, CUP } from '../ui/cup3d.js';
 import person from '../data/people/test01.js';
 import lookA from '../data/looks/test-a.js';
 
@@ -138,6 +139,12 @@ export const CHECKS = [
   }],
   ['換膚色保留明暗，反光不變色', () => {
     const q = retone(new Uint8ClampedArray([210, 170, 150, 255, 105, 85, 75, 255, 255, 255, 255, 255, 9, 9, 9, 0]), [210, 170, 150], [120, 80, 60]); ok(Math.abs(q[0] - 120) < 3 && Math.abs(q[2] - 60) < 3 && q[4] < q[0] && q[8] === 255 && q[12] === 9, '膚色結果不對：' + [...q]);
+  }],
+  ['杯子傾斜時牛奶體積不變，越少要傾越多才喝得到', () => {
+    near(level(0, 1), CUP.fullH, '直立滿杯的液面', .02); const R = Math.PI / 180, a = pourAngle(1), b = pourAngle(.5), c = pourAngle(.1); ok(a > 5 && a < b && b < c && c <= 82, `角度 ${a} ${b} ${c}`);
+    /* 用另一種算法（細格子）核對傾 40 度時的體積 */
+    const v = (t, lv) => { let s = 0; for (let h = 2; h < CUP.H; h += 5) { const r = CUP.in[0] + CUP.in[1] * h; for (let f = -r; f < r; f += 5) if (h * Math.cos(t * R) - f * Math.sin(t * R) < lv) s += Math.sqrt(r * r - f * f); } return s; };
+    for (const q of [.3, .5]) near(v(40, level(40, q)), v(0, level(0, q)), '傾斜前後體積', .03);
   }]
 ];
 
