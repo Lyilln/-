@@ -8,6 +8,7 @@
 - `src/core/world.js` 世界狀態與動作紀錄；`stateAt()` 是之後時間回溯的底層
 - `src/core/processes.js` 物品變化規則；`src/data/items.js` 物品種類
 - `src/core/save.js` 存檔、備份、版本升級
+- `src/npc/` 人物：人格（`data/people`）、外觀（`data/looks`）、演出分開；素材可以是靜態圖、逐幀或切格
 - `src/ui/` 畫面，只照世界狀態顯示
 - `npm test` 引擎檢查；`tests/saves/` 每一版的存檔樣本，更新後都要打得開
 

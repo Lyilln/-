@@ -3,6 +3,12 @@ import * as C from '../core/clock.js';
 import { createWorld, act, advance, stateAt, meltStage, condition } from '../core/world.js';
 import { ITEMS } from '../data/items.js';
 import { pack, unpack } from '../core/save.js';
+import { frameAt } from '../npc/clip.js';
+import { resolve } from '../npc/look.js';
+import { blinkPlan, eyesAt } from '../npc/perform.js';
+import { createActor, changeLook } from '../npc/actor.js';
+import person from '../data/people/test01.js';
+import lookA from '../data/looks/test-a.js';
 
 const MIN = 60000, H = 60 * MIN, D = 24 * H, T0 = Date.UTC(2026, 11, 27, 3);
 const ok = (c, m) => { if (!c) throw new Error(m); };
@@ -74,6 +80,25 @@ export const CHECKS = [
   ['舊版存檔會一版一版升級', () => {
     const r = unpack(pack({ a: 1 }, 1, T0), { 1: d => ({ ...d, b: 2 }), 2: d => ({ ...d, c: d.b + 1 }) }, 3); ok(r.data.a === 1 && r.data.c === 3 && r.from === 1, '升級結果不對');
     ok(unpack(pack({}, 1, T0), {}, 2).error, '沒有升級方式時應該擋下');
+  }],
+  ['換人物外觀，人格、記憶、關係不變', () => {
+    const a = createActor(person, 'test-a'); a.memory.push({ t: T0, what: '一起吃過冰淇淋' }); a.bonds.player = 3; const b = JSON.stringify({ ...a, look: 0 });
+    changeLook(a, 'other'); ok(a.look === 'other' && JSON.stringify({ ...a, look: 0 }) === b, '換外觀動到別的資料');
+    ok(!/look|webp|png/.test(JSON.stringify(person)) && !/trait|mood|memory/.test(JSON.stringify(lookA)), '人格和外觀混在一起');
+  }],
+  ['靜態圖、逐幀動作、大圖切格，用同一個介面', () => {
+    const f = { type: 'frames', src: ['a', 'b', 'c', 'd'], fps: 10, hold: 2 };
+    ok(frameAt({ type: 'still', src: 'x' }, 999).src === 'x', '靜態圖'); ok(frameAt(f, 150).src === 'b' && frameAt(f, 9999).src === 'c' && frameAt(f, 9999, true).src === 'd', '逐幀停留與離開');
+    ok(frameAt({ ...f, hold: null, loop: true }, 450).src === 'a', '循環'); const g = frameAt({ type: 'sheet', src: 's', cols: 2, count: 4, fps: 10, w: 9, h: 7 }, 300); ok(g.x === 9 && g.y === 7, '切格');
+  }],
+  ['五官只配同一張基準圖，缺素材會退回，不硬拼', () => {
+    const c = s => ({ type: 'still', src: s }), L = { ...lookA, poses: { sit: { base: 'N03', clip: c('sit') }, drink: { base: 'P1', clip: { type: 'frames', src: ['1', '2'], fps: 12 } } }, parts: { eyes: { closed: { base: 'N03', clip: c('e') } }, mouth: {} } };
+    ok(resolve(L, { pose: 'sit', eyes: 'closed' }).layers.length === 2, '同基準應該能配'); ok(resolve(L, { pose: 'drink', eyes: 'closed' }).layers.length === 1, '不同基準被硬拼');
+    ok(resolve(L, { pose: 'phone', eyes: 'left' }).pose === 'sit', '缺姿勢沒有退回');
+  }],
+  ['眨眼間隔不固定、不循環，累了眨更多', () => {
+    const n = blinkPlan(7, 3e5), gaps = n.slice(1).map((b, i) => Math.round(b.at - n[i].at)); ok(n.length > 40 && n.length < 160, '次數不自然：' + n.length); ok(new Set(gaps).size > gaps.length * .8, '間隔太規律');
+    ok(blinkPlan(7, 3e5, { tired: 1 }).length > n.length, '疲勞沒有影響'); ok(eyesAt(n, n[0].at + 5, 'left') === 'closed' && eyesAt(n, n[0].at - 5, 'left') === 'left', '眨眼與視線');
   }]
 ];
 
